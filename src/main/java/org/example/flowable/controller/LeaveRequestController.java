@@ -1,8 +1,11 @@
-package org.example.flowable;
+package org.example.flowable.controller;
 
 import lombok.RequiredArgsConstructor;
+import org.flowable.engine.HistoryService;
 import org.flowable.engine.RuntimeService;
 import org.flowable.engine.TaskService;
+import org.flowable.engine.history.HistoricActivityInstance;
+import org.flowable.engine.history.HistoricProcessInstance;
 import org.flowable.engine.runtime.ProcessInstance;
 import org.flowable.task.api.Task;
 import org.springframework.web.bind.annotation.*;
@@ -18,12 +21,16 @@ public class LeaveRequestController {
 
     private final RuntimeService runtimeService;
     private final TaskService taskService;
+    private final HistoryService historyService;
 
     @PostMapping("/leave-request")
     public Map<String, String> startLeaveRequest(@RequestBody Map<String, String> request) {
         Map<String, Object> variables = new HashMap<>();
         variables.put("employeeName", request.get("employeeName"));
         variables.put("reason", request.get("reason"));
+
+        // Timer durations are read directly by the BPMN via Spring bean "timerConfig"
+        // — no need to pass them as process variables
 
         ProcessInstance processInstance = runtimeService.startProcessInstanceByKey("leaveRequest", variables);
 
@@ -122,5 +129,56 @@ public class LeaveRequestController {
     @GetMapping("/process/{processInstanceId}/variables")
     public Map<String, Object> getProcessVariables(@PathVariable String processInstanceId) {
         return runtimeService.getVariables(processInstanceId);
+    }
+
+    /**
+     * Step 6: Process history — shows all completed activities for a process instance.
+     * Works for both running and finished processes (uses HistoryService, not RuntimeService).
+     *
+     * This proves which path was taken through the BPMN:
+     * - Normal approve: startEvent → validateRequest → approveTask → approvalGateway → sendApproval → endEvent
+     * - Normal reject:  startEvent → validateRequest → approveTask → approvalGateway → sendRejection → endEvent
+     * - Auto-reject:    startEvent → validateRequest → approveTask → autoReject → endEvent
+     *                   (plus: reminderTimer → sendReminder → reminderEnd, if reminder fired)
+     */
+    @GetMapping("/process/{processInstanceId}/history")
+    public Map<String, Object> getProcessHistory(@PathVariable String processInstanceId) {
+
+        // Get the historic process instance (works for both active and completed processes)
+        HistoricProcessInstance historicProcess = historyService.createHistoricProcessInstanceQuery()
+                .processInstanceId(processInstanceId)
+                .singleResult();
+
+        if (historicProcess == null) {
+            return Map.of("error", "Process instance not found: " + processInstanceId);
+        }
+
+        // Get all completed activities, ordered by start time
+        List<HistoricActivityInstance> activities = historyService.createHistoricActivityInstanceQuery()
+                .processInstanceId(processInstanceId)
+                .orderByHistoricActivityInstanceStartTime().asc()
+                .list();
+
+        List<Map<String, Object>> activityList = activities.stream().map(activity -> {
+            Map<String, Object> activityMap = new HashMap<>();
+            activityMap.put("activityId", activity.getActivityId());
+            activityMap.put("activityName", activity.getActivityName());
+            activityMap.put("activityType", activity.getActivityType());
+            activityMap.put("startTime", activity.getStartTime().toString());
+            activityMap.put("endTime", activity.getEndTime() != null ? activity.getEndTime().toString() : null);
+            activityMap.put("durationInMillis", activity.getDurationInMillis());
+            activityMap.put("assignee", activity.getAssignee());
+            return activityMap;
+        }).toList();
+
+        Map<String, Object> result = new HashMap<>();
+        result.put("processInstanceId", processInstanceId);
+        result.put("processDefinitionId", historicProcess.getProcessDefinitionId());
+        result.put("startTime", historicProcess.getStartTime().toString());
+        result.put("endTime", historicProcess.getEndTime() != null ? historicProcess.getEndTime().toString() : null);
+        result.put("durationInMillis", historicProcess.getDurationInMillis());
+        result.put("activities", activityList);
+
+        return result;
     }
 }

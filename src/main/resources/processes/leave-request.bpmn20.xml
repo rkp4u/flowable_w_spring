@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL"
+             xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
              xmlns:flowable="http://flowable.org/bpmn"
              targetNamespace="http://flowable.org/example">
 
@@ -16,19 +17,79 @@
         <sequenceFlow id="flow2" sourceRef="validateRequest" targetRef="approveTask"/>
 
         <!-- User Task: Assigned to "managers" candidate group.
-             Anyone in the group can see this task. A user must CLAIM it before completing.
-             Step 2-3 used flowable:assignee="manager" (hardcoded single user).
-             Step 4 uses flowable:candidateGroups (shared group queue). -->
+             Anyone in the group can see this task. A user must CLAIM it before completing. -->
         <userTask id="approveTask" name="Approve Leave Request"
                   flowable:candidateGroups="managers"/>
 
-        <sequenceFlow id="flow3" sourceRef="approveTask" targetRef="sendNotification"/>
+        <!-- Step 6: Non-interrupting boundary timer (reminder).
+             cancelActivity="false" means the user task CONTINUES running.
+             A parallel execution is spawned for the timer's outgoing flow.
+             Duration read directly from Spring bean "timerConfig" (configured in application.yaml). -->
+        <boundaryEvent id="reminderTimer" name="Reminder Timer"
+                       attachedToRef="approveTask" cancelActivity="false">
+            <timerEventDefinition>
+                <timeDuration>${timerConfig.reminderDuration}</timeDuration>
+            </timerEventDefinition>
+        </boundaryEvent>
 
-        <!-- Service Task: Sends notification after approval (simulated) -->
-        <serviceTask id="sendNotification" name="Send Notification"
-                     flowable:class="org.example.flowable.delegate.SendNotificationDelegate"/>
+        <!-- Step 6: Interrupting boundary timer (auto-reject deadline).
+             cancelActivity="true" (the default) means the user task is CANCELLED
+             and the process continues along this timer's outgoing flow.
+             Duration read directly from Spring bean "timerConfig" (configured in application.yaml). -->
+        <boundaryEvent id="deadlineTimer" name="Deadline Timer"
+                       attachedToRef="approveTask" cancelActivity="true">
+            <timerEventDefinition>
+                <timeDuration>${timerConfig.deadlineDuration}</timeDuration>
+            </timerEventDefinition>
+        </boundaryEvent>
 
-        <sequenceFlow id="flow4" sourceRef="sendNotification" targetRef="endEvent"/>
+        <!-- Reminder timer flow: parallel execution that logs a reminder and ends -->
+        <sequenceFlow id="flowReminder" sourceRef="reminderTimer" targetRef="sendReminder"/>
+
+        <serviceTask id="sendReminder" name="Send Reminder Notification"
+                     flowable:class="org.example.flowable.delegate.SendReminderDelegate"/>
+
+        <sequenceFlow id="flowReminderEnd" sourceRef="sendReminder" targetRef="reminderEnd"/>
+
+        <!-- Separate end event for the reminder parallel execution.
+             This does NOT terminate the process — it only ends this execution branch. -->
+        <endEvent id="reminderEnd" name="Reminder Sent"/>
+
+        <!-- Deadline timer flow: interrupts the task and auto-rejects -->
+        <sequenceFlow id="flowAutoReject" sourceRef="deadlineTimer" targetRef="autoReject"/>
+
+        <serviceTask id="autoReject" name="Auto-Reject (Deadline Exceeded)"
+                     flowable:class="org.example.flowable.delegate.AutoRejectDelegate"/>
+
+        <sequenceFlow id="flowAutoRejectEnd" sourceRef="autoReject" targetRef="endEvent"/>
+
+        <!-- Normal completion: task completed by manager goes to the gateway -->
+        <sequenceFlow id="flow3" sourceRef="approveTask" targetRef="approvalGateway"/>
+
+        <!-- Step 5: Exclusive Gateway — routes based on the "approved" variable.
+             Exactly ONE outgoing path is taken.
+             default="flowRejected" means: if no condition matches, take the rejected path. -->
+        <exclusiveGateway id="approvalGateway" name="Approved?" default="flowRejected"/>
+
+        <!-- Approved path: null-safe condition -->
+        <sequenceFlow id="flowApproved" sourceRef="approvalGateway" targetRef="sendApproval">
+            <conditionExpression xsi:type="tFormalExpression">${execution.getVariable('approved') != null &amp;&amp; approved == true}</conditionExpression>
+        </sequenceFlow>
+
+        <!-- Rejected path: default (no condition needed) -->
+        <sequenceFlow id="flowRejected" sourceRef="approvalGateway" targetRef="sendRejection"/>
+
+        <!-- Service Task: APPROVED branch -->
+        <serviceTask id="sendApproval" name="Send Approval Notification"
+                     flowable:class="org.example.flowable.delegate.SendApprovalDelegate"/>
+
+        <!-- Service Task: REJECTED branch -->
+        <serviceTask id="sendRejection" name="Send Rejection Notification"
+                     flowable:class="org.example.flowable.delegate.SendRejectionDelegate"/>
+
+        <!-- All branches converge to the same end event -->
+        <sequenceFlow id="flow4" sourceRef="sendApproval" targetRef="endEvent"/>
+        <sequenceFlow id="flow5" sourceRef="sendRejection" targetRef="endEvent"/>
 
         <endEvent id="endEvent" name="End"/>
 

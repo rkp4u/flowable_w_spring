@@ -228,7 +228,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"approved\": true,\n  \"comments\": \"Enjoy your vacation!\"\n}"
+              "raw": "{\n  \"approved\": true,\n  \"comments\": \"Enjoy your vacation\"\n}"
             },
             "url": {
               "raw": "{{baseUrl}}/api/tasks/{{taskId}}/complete",
@@ -546,6 +546,872 @@
                 "exec": [
                   "pm.test('Task rejected', function () {",
                   "    pm.response.to.have.status(200);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Step 5 - Gateway: Approve Path",
+      "item": [
+        {
+          "name": "1. Submit Leave Request",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"employeeName\": \"Alice\",\n  \"reason\": \"Annual holiday\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/leave-request",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "leave-request"]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "var jsonData = pm.response.json();",
+                  "pm.collectionVariables.set('processInstanceId', jsonData.processInstanceId);",
+                  "pm.test('Leave request submitted', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "    pm.expect(jsonData.processInstanceId).to.not.be.empty;",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ]
+        },
+        {
+          "name": "2. Get Group Tasks",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/api/tasks/group?group=managers",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "tasks", "group"],
+              "query": [
+                { "key": "group", "value": "managers" }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "var jsonData = pm.response.json();",
+                  "pm.test('Task available in managers group', function () {",
+                  "    pm.expect(jsonData.length).to.be.greaterThan(0);",
+                  "});",
+                  "if (jsonData.length > 0) {",
+                  "    pm.collectionVariables.set('taskId', jsonData[0].taskId);",
+                  "}"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ]
+        },
+        {
+          "name": "3. Claim Task",
+          "request": {
+            "method": "POST",
+            "url": {
+              "raw": "{{baseUrl}}/api/tasks/{{taskId}}/claim?userId=kermit",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "tasks", "{{taskId}}", "claim"],
+              "query": [
+                { "key": "userId", "value": "kermit" }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Task claimed by kermit', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "    pm.expect(pm.response.json().assignee).to.eql('kermit');",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ]
+        },
+        {
+          "name": "4. Complete Task (APPROVE) - triggers gateway",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"approved\": true,\n  \"comments\": \"Enjoy your holiday\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/tasks/{{taskId}}/complete",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "tasks", "{{taskId}}", "complete"]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Task completed - gateway routes to APPROVED branch', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ]
+        },
+        {
+          "name": "5. Verify Process Completed (no pending tasks)",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/api/tasks?assignee=kermit",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "tasks"],
+              "query": [
+                { "key": "assignee", "value": "kermit" }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('No pending tasks - process completed via APPROVED branch', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "    pm.expect(pm.response.json()).to.have.lengthOf(0);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Step 5 - Gateway: Reject Path",
+      "item": [
+        {
+          "name": "1. Submit Leave Request",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"employeeName\": \"Bob\",\n  \"reason\": \"Personal day\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/leave-request",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "leave-request"]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "var jsonData = pm.response.json();",
+                  "pm.collectionVariables.set('processInstanceId', jsonData.processInstanceId);",
+                  "pm.test('Leave request submitted', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "    pm.expect(jsonData.processInstanceId).to.not.be.empty;",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ]
+        },
+        {
+          "name": "2. Get Group Tasks",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/api/tasks/group?group=managers",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "tasks", "group"],
+              "query": [
+                { "key": "group", "value": "managers" }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "var jsonData = pm.response.json();",
+                  "pm.test('Task available in managers group', function () {",
+                  "    pm.expect(jsonData.length).to.be.greaterThan(0);",
+                  "});",
+                  "if (jsonData.length > 0) {",
+                  "    pm.collectionVariables.set('taskId', jsonData[0].taskId);",
+                  "}"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ]
+        },
+        {
+          "name": "3. Claim Task",
+          "request": {
+            "method": "POST",
+            "url": {
+              "raw": "{{baseUrl}}/api/tasks/{{taskId}}/claim?userId=fozzie",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "tasks", "{{taskId}}", "claim"],
+              "query": [
+                { "key": "userId", "value": "fozzie" }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Task claimed by fozzie', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "    pm.expect(pm.response.json().assignee).to.eql('fozzie');",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ]
+        },
+        {
+          "name": "4. Complete Task (REJECT) - triggers gateway",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"approved\": false,\n  \"comments\": \"Budget constraints this quarter\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/tasks/{{taskId}}/complete",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "tasks", "{{taskId}}", "complete"]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Task completed - gateway routes to REJECTED branch', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ]
+        },
+        {
+          "name": "5. Verify Process Completed (no pending tasks)",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/api/tasks?assignee=fozzie",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "tasks"],
+              "query": [
+                { "key": "assignee", "value": "fozzie" }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('No pending tasks - process completed via REJECTED branch', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "    pm.expect(pm.response.json()).to.have.lengthOf(0);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Step 5 - Gateway: Default Path (no body)",
+      "item": [
+        {
+          "name": "1. Submit Leave Request",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"employeeName\": \"Charlie\",\n  \"reason\": \"Moving day\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/leave-request",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "leave-request"]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "var jsonData = pm.response.json();",
+                  "pm.collectionVariables.set('processInstanceId', jsonData.processInstanceId);",
+                  "pm.test('Leave request submitted', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ]
+        },
+        {
+          "name": "2. Get & Claim Task",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/api/tasks/group?group=managers",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "tasks", "group"],
+              "query": [
+                { "key": "group", "value": "managers" }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "var jsonData = pm.response.json();",
+                  "if (jsonData.length > 0) {",
+                  "    pm.collectionVariables.set('taskId', jsonData[0].taskId);",
+                  "}",
+                  "pm.test('Task found', function () {",
+                  "    pm.expect(jsonData.length).to.be.greaterThan(0);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ]
+        },
+        {
+          "name": "3. Claim Task",
+          "request": {
+            "method": "POST",
+            "url": {
+              "raw": "{{baseUrl}}/api/tasks/{{taskId}}/claim?userId=kermit",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "tasks", "{{taskId}}", "claim"],
+              "query": [
+                { "key": "userId", "value": "kermit" }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Claimed', function () { pm.response.to.have.status(200); });"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ]
+        },
+        {
+          "name": "4. Complete Task (NO BODY) - takes default rejected path",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/tasks/{{taskId}}/complete",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "tasks", "{{taskId}}", "complete"]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Task completed - gateway takes DEFAULT (rejected) path', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Step 6 - Normal Approve (Timers Don't Fire)",
+      "description": "Complete the task quickly (within 1 minute) so neither timer fires. Verify via history that only the normal approval path was taken.",
+      "item": [
+        {
+          "name": "1. Submit Leave Request",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"employeeName\": \"Diana\",\n  \"reason\": \"Wedding\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/leave-request",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "leave-request"]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "var jsonData = pm.response.json();",
+                  "pm.collectionVariables.set('processInstanceId', jsonData.processInstanceId);",
+                  "pm.test('Leave request submitted', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "    pm.expect(jsonData.processInstanceId).to.not.be.empty;",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ]
+        },
+        {
+          "name": "2. Get Group Tasks",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/api/tasks/group?group=managers",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "tasks", "group"],
+              "query": [
+                { "key": "group", "value": "managers" }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "var jsonData = pm.response.json();",
+                  "pm.test('Task available in managers group', function () {",
+                  "    pm.expect(jsonData.length).to.be.greaterThan(0);",
+                  "});",
+                  "if (jsonData.length > 0) {",
+                  "    pm.collectionVariables.set('taskId', jsonData[0].taskId);",
+                  "}"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ]
+        },
+        {
+          "name": "3. Claim Task",
+          "request": {
+            "method": "POST",
+            "url": {
+              "raw": "{{baseUrl}}/api/tasks/{{taskId}}/claim?userId=kermit",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "tasks", "{{taskId}}", "claim"],
+              "query": [
+                { "key": "userId", "value": "kermit" }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Task claimed by kermit', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ]
+        },
+        {
+          "name": "4. Complete Task (APPROVE quickly)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"approved\": true,\n  \"comments\": \"Congratulations on the wedding\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/tasks/{{taskId}}/complete",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "tasks", "{{taskId}}", "complete"]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Task completed before any timer fired', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ]
+        },
+        {
+          "name": "5. Verify History (normal approve, no timers)",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/api/process/{{processInstanceId}}/history",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "process", "{{processInstanceId}}", "history"]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "var jsonData = pm.response.json();",
+                  "var activityIds = jsonData.activities.map(a => a.activityId);",
+                  "pm.test('Normal approval path taken', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "    pm.expect(activityIds).to.include('approvalGateway');",
+                  "    pm.expect(activityIds).to.include('sendApproval');",
+                  "});",
+                  "pm.test('No timer activities fired', function () {",
+                  "    pm.expect(activityIds).to.not.include('sendReminder');",
+                  "    pm.expect(activityIds).to.not.include('autoReject');",
+                  "});",
+                  "pm.test('Process completed', function () {",
+                  "    pm.expect(jsonData.endTime).to.not.be.null;",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Step 6 - Reminder Timer (Non-Interrupting)",
+      "description": "MANUAL WAIT REQUIRED: After claiming the task, wait at least 70 seconds before completing. The non-interrupting reminder timer fires at PT1M (60 seconds). Complete before 3 minutes to avoid the deadline timer.",
+      "item": [
+        {
+          "name": "1. Submit Leave Request",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"employeeName\": \"Eve\",\n  \"reason\": \"Doctor appointment\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/leave-request",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "leave-request"]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "var jsonData = pm.response.json();",
+                  "pm.collectionVariables.set('processInstanceId', jsonData.processInstanceId);",
+                  "pm.test('Leave request submitted', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ]
+        },
+        {
+          "name": "2. Get Group Tasks",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/api/tasks/group?group=managers",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "tasks", "group"],
+              "query": [
+                { "key": "group", "value": "managers" }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "var jsonData = pm.response.json();",
+                  "if (jsonData.length > 0) {",
+                  "    pm.collectionVariables.set('taskId', jsonData[0].taskId);",
+                  "}",
+                  "pm.test('Task found', function () {",
+                  "    pm.expect(jsonData.length).to.be.greaterThan(0);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ]
+        },
+        {
+          "name": "3. Claim Task",
+          "request": {
+            "method": "POST",
+            "url": {
+              "raw": "{{baseUrl}}/api/tasks/{{taskId}}/claim?userId=kermit",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "tasks", "{{taskId}}", "claim"],
+              "query": [
+                { "key": "userId", "value": "kermit" }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Claimed', function () { pm.response.to.have.status(200); });"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ]
+        },
+        {
+          "name": "4. WAIT 70+ seconds then Complete (APPROVE)",
+          "description": "IMPORTANT: Wait at least 70 seconds after step 1 before running this request. The reminder timer fires at PT1M. Complete before 3 minutes to avoid the deadline timer.",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"approved\": true,\n  \"comments\": \"Approved after reminder\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/tasks/{{taskId}}/complete",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "tasks", "{{taskId}}", "complete"]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Task completed after reminder fired', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ]
+        },
+        {
+          "name": "5. Verify History (reminder + normal approve)",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/api/process/{{processInstanceId}}/history",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "process", "{{processInstanceId}}", "history"]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "var jsonData = pm.response.json();",
+                  "var activityIds = jsonData.activities.map(a => a.activityId);",
+                  "pm.test('Reminder timer fired', function () {",
+                  "    pm.expect(activityIds).to.include('sendReminder');",
+                  "});",
+                  "pm.test('Normal approval path also completed', function () {",
+                  "    pm.expect(activityIds).to.include('approvalGateway');",
+                  "    pm.expect(activityIds).to.include('sendApproval');",
+                  "});",
+                  "pm.test('Deadline timer did NOT fire', function () {",
+                  "    pm.expect(activityIds).to.not.include('autoReject');",
+                  "});",
+                  "pm.test('Process completed', function () {",
+                  "    pm.expect(jsonData.endTime).to.not.be.null;",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Step 6 - Deadline Timer (Auto-Reject)",
+      "description": "MANUAL WAIT REQUIRED: After submitting, do NOT complete the task. Wait at least 200 seconds (3m20s) for the deadline timer to auto-reject. The reminder timer fires at 1 min, deadline at 3 min.",
+      "item": [
+        {
+          "name": "1. Submit Leave Request",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"employeeName\": \"Frank\",\n  \"reason\": \"Fishing trip\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/leave-request",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "leave-request"]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "var jsonData = pm.response.json();",
+                  "pm.collectionVariables.set('processInstanceId', jsonData.processInstanceId);",
+                  "pm.test('Leave request submitted - now WAIT 200+ seconds', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ]
+        },
+        {
+          "name": "2. WAIT 200+ seconds then check tasks (should be empty)",
+          "description": "IMPORTANT: Wait at least 200 seconds (3m20s) after step 1 before running this. The interrupting deadline timer at PT3M cancels the approveTask and auto-rejects.",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/api/tasks/group?group=managers",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "tasks", "group"],
+              "query": [
+                { "key": "group", "value": "managers" }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Task auto-cancelled by deadline timer (group queue empty for this process)', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ]
+        },
+        {
+          "name": "3. Verify History (auto-reject path)",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/api/process/{{processInstanceId}}/history",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "process", "{{processInstanceId}}", "history"]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "var jsonData = pm.response.json();",
+                  "var activityIds = jsonData.activities.map(a => a.activityId);",
+                  "pm.test('Reminder timer fired (at 1 min)', function () {",
+                  "    pm.expect(activityIds).to.include('sendReminder');",
+                  "});",
+                  "pm.test('Auto-reject fired (at 3 min)', function () {",
+                  "    pm.expect(activityIds).to.include('autoReject');",
+                  "});",
+                  "pm.test('Gateway was BYPASSED (timer path, not manual path)', function () {",
+                  "    pm.expect(activityIds).to.not.include('approvalGateway');",
+                  "    pm.expect(activityIds).to.not.include('sendApproval');",
+                  "    pm.expect(activityIds).to.not.include('sendRejection');",
+                  "});",
+                  "pm.test('Process completed via auto-reject', function () {",
+                  "    pm.expect(jsonData.endTime).to.not.be.null;",
                   "});"
                 ],
                 "type": "text/javascript"

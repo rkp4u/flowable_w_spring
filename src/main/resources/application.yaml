@@ -9,3 +9,9 @@ spring:
 
 flowable:
   database-schema-update: true
+
+# Leave request process configuration
+app:
+  leave-request:
+    reminder-duration: PT1M    # Non-interrupting reminder (ISO 8601 duration)
+    deadline-duration: PT3M    # Interrupting auto-reject deadline (ISO 8601 duration)
