@@ -15,8 +15,12 @@
 
         <sequenceFlow id="flow2" sourceRef="validateRequest" targetRef="approveTask"/>
 
+        <!-- User Task: Assigned to "managers" candidate group.
+             Anyone in the group can see this task. A user must CLAIM it before completing.
+             Step 2-3 used flowable:assignee="manager" (hardcoded single user).
+             Step 4 uses flowable:candidateGroups (shared group queue). -->
         <userTask id="approveTask" name="Approve Leave Request"
-                  flowable:assignee="manager"/>
+                  flowable:candidateGroups="managers"/>
 
         <sequenceFlow id="flow3" sourceRef="approveTask" targetRef="sendNotification"/>
 

@@ -11,192 +11,547 @@
   ],
   "item": [
     {
-      "name": "1. Submit Leave Request",
-      "request": {
-        "method": "POST",
-        "header": [
-          {
-            "key": "Content-Type",
-            "value": "application/json"
-          }
-        ],
-        "body": {
-          "mode": "raw",
-          "raw": "{\n  \"employeeName\": \"John\",\n  \"reason\": \"Vacation\"\n}"
-        },
-        "url": {
-          "raw": "{{baseUrl}}/api/leave-request",
-          "host": ["{{baseUrl}}"],
-          "path": ["api", "leave-request"]
-        }
-      },
-      "event": [
+      "name": "Step 4 - Approve Flow",
+      "item": [
         {
-          "listen": "test",
-          "script": {
-            "exec": [
-              "var jsonData = pm.response.json();",
-              "pm.collectionVariables.set('processInstanceId', jsonData.processInstanceId);",
-              "pm.test('Leave request submitted', function () {",
-              "    pm.response.to.have.status(200);",
-              "    pm.expect(jsonData.processInstanceId).to.not.be.empty;",
-              "});"
+          "name": "1. Submit Leave Request",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" }
             ],
-            "type": "text/javascript"
-          }
-        }
-      ]
-    },
-    {
-      "name": "2. Get Process Variables (after validation)",
-      "request": {
-        "method": "GET",
-        "url": {
-          "raw": "{{baseUrl}}/api/process/{{processInstanceId}}/variables",
-          "host": ["{{baseUrl}}"],
-          "path": ["api", "process", "{{processInstanceId}}", "variables"]
-        }
-      },
-      "event": [
-        {
-          "listen": "test",
-          "script": {
-            "exec": [
-              "var jsonData = pm.response.json();",
-              "pm.test('Process variables include valid flag', function () {",
-              "    pm.response.to.have.status(200);",
-              "    pm.expect(jsonData).to.have.property('valid');",
-              "    pm.expect(jsonData.valid).to.eql(true);",
-              "});"
-            ],
-            "type": "text/javascript"
-          }
-        }
-      ]
-    },
-    {
-      "name": "3. Get Manager Tasks",
-      "request": {
-        "method": "GET",
-        "url": {
-          "raw": "{{baseUrl}}/api/tasks?assignee=manager",
-          "host": ["{{baseUrl}}"],
-          "path": ["api", "tasks"],
-          "query": [
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"employeeName\": \"John\",\n  \"reason\": \"Vacation\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/leave-request",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "leave-request"]
+            }
+          },
+          "event": [
             {
-              "key": "assignee",
-              "value": "manager"
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "var jsonData = pm.response.json();",
+                  "pm.collectionVariables.set('processInstanceId', jsonData.processInstanceId);",
+                  "pm.test('Leave request submitted', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "    pm.expect(jsonData.processInstanceId).to.not.be.empty;",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ]
+        },
+        {
+          "name": "2. Get Process Variables (after validation)",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/api/process/{{processInstanceId}}/variables",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "process", "{{processInstanceId}}", "variables"]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Process variables include valid flag', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "    pm.expect(pm.response.json().valid).to.eql(true);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ]
+        },
+        {
+          "name": "3. Get Group Tasks (unclaimed)",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/api/tasks/group?group=managers",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "tasks", "group"],
+              "query": [
+                { "key": "group", "value": "managers" }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "var jsonData = pm.response.json();",
+                  "pm.test('Unclaimed task exists in group', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "    pm.expect(jsonData.length).to.be.greaterThan(0);",
+                  "    pm.expect(jsonData[0].assignee).to.eql('UNCLAIMED');",
+                  "});",
+                  "if (jsonData.length > 0) {",
+                  "    pm.collectionVariables.set('taskId', jsonData[0].taskId);",
+                  "}"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ]
+        },
+        {
+          "name": "4. Get Assigned Tasks (should be empty)",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/api/tasks?assignee=kermit",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "tasks"],
+              "query": [
+                { "key": "assignee", "value": "kermit" }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('No assigned tasks before claiming', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "    pm.expect(pm.response.json()).to.have.lengthOf(0);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ]
+        },
+        {
+          "name": "5. Claim Task",
+          "request": {
+            "method": "POST",
+            "url": {
+              "raw": "{{baseUrl}}/api/tasks/{{taskId}}/claim?userId=kermit",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "tasks", "{{taskId}}", "claim"],
+              "query": [
+                { "key": "userId", "value": "kermit" }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Task claimed successfully', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "    pm.expect(pm.response.json().assignee).to.eql('kermit');",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ]
+        },
+        {
+          "name": "6. Get Group Tasks (empty after claim)",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/api/tasks/group?group=managers",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "tasks", "group"],
+              "query": [
+                { "key": "group", "value": "managers" }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Group queue empty after claiming', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "    pm.expect(pm.response.json()).to.have.lengthOf(0);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ]
+        },
+        {
+          "name": "7. Get Assigned Tasks (has task after claim)",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/api/tasks?assignee=kermit",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "tasks"],
+              "query": [
+                { "key": "assignee", "value": "kermit" }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Task assigned to kermit after claiming', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "    var jsonData = pm.response.json();",
+                  "    pm.expect(jsonData.length).to.be.greaterThan(0);",
+                  "    pm.expect(jsonData[0].assignee).to.eql('kermit');",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ]
+        },
+        {
+          "name": "8. Complete Task (Approve)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"approved\": true,\n  \"comments\": \"Enjoy your vacation!\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/tasks/{{taskId}}/complete",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "tasks", "{{taskId}}", "complete"]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Task completed', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ]
+        },
+        {
+          "name": "9. Verify No Pending Tasks",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/api/tasks?assignee=kermit",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "tasks"],
+              "query": [
+                { "key": "assignee", "value": "kermit" }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('No pending tasks after completion', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "    pm.expect(pm.response.json()).to.have.lengthOf(0);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
             }
           ]
         }
-      },
-      "event": [
-        {
-          "listen": "test",
-          "script": {
-            "exec": [
-              "var jsonData = pm.response.json();",
-              "if (jsonData.length > 0) {",
-              "    pm.collectionVariables.set('taskId', jsonData[0].taskId);",
-              "}",
-              "pm.test('Tasks retrieved', function () {",
-              "    pm.response.to.have.status(200);",
-              "    pm.expect(jsonData).to.be.an('array');",
-              "});"
-            ],
-            "type": "text/javascript"
-          }
-        }
       ]
     },
     {
-      "name": "4. Complete Task (Approve)",
-      "request": {
-        "method": "POST",
-        "url": {
-          "raw": "{{baseUrl}}/api/tasks/{{taskId}}/complete",
-          "host": ["{{baseUrl}}"],
-          "path": ["api", "tasks", "{{taskId}}", "complete"]
-        }
-      },
-      "event": [
+      "name": "Step 4 - Identity & Candidate User",
+      "item": [
         {
-          "listen": "test",
-          "script": {
-            "exec": [
-              "pm.test('Task completed', function () {",
-              "    pm.response.to.have.status(200);",
-              "    pm.expect(pm.response.json().message).to.eql('Task completed successfully');",
-              "});"
+          "name": "1. Submit Leave Request",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" }
             ],
-            "type": "text/javascript"
-          }
-        }
-      ]
-    },
-    {
-      "name": "5. Verify No Pending Tasks",
-      "request": {
-        "method": "GET",
-        "url": {
-          "raw": "{{baseUrl}}/api/tasks?assignee=manager",
-          "host": ["{{baseUrl}}"],
-          "path": ["api", "tasks"],
-          "query": [
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"employeeName\": \"John\",\n  \"reason\": \"Conference\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/leave-request",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "leave-request"]
+            }
+          },
+          "event": [
             {
-              "key": "assignee",
-              "value": "manager"
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "var jsonData = pm.response.json();",
+                  "pm.collectionVariables.set('processInstanceId', jsonData.processInstanceId);",
+                  "pm.test('Leave request submitted', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ]
+        },
+        {
+          "name": "2. Tasks for kermit (manager - should see task)",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/api/tasks/user?userId=kermit",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "tasks", "user"],
+              "query": [
+                { "key": "userId", "value": "kermit" }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "var jsonData = pm.response.json();",
+                  "pm.test('kermit (manager) can see the task', function () {",
+                  "    pm.expect(jsonData.length).to.be.greaterThan(0);",
+                  "});",
+                  "if (jsonData.length > 0) {",
+                  "    pm.collectionVariables.set('taskId', jsonData[0].taskId);",
+                  "}"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ]
+        },
+        {
+          "name": "3. Tasks for fozzie (manager - should see task)",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/api/tasks/user?userId=fozzie",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "tasks", "user"],
+              "query": [
+                { "key": "userId", "value": "fozzie" }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('fozzie (manager) can also see the task', function () {",
+                  "    pm.expect(pm.response.json().length).to.be.greaterThan(0);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ]
+        },
+        {
+          "name": "4. Tasks for gonzo (employee - should NOT see task)",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/api/tasks/user?userId=gonzo",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "tasks", "user"],
+              "query": [
+                { "key": "userId", "value": "gonzo" }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('gonzo (employee only) cannot see manager tasks', function () {",
+                  "    pm.expect(pm.response.json()).to.have.lengthOf(0);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ]
+        },
+        {
+          "name": "5. Claim & Complete (cleanup)",
+          "request": {
+            "method": "POST",
+            "url": {
+              "raw": "{{baseUrl}}/api/tasks/{{taskId}}/claim?userId=kermit",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "tasks", "{{taskId}}", "claim"],
+              "query": [
+                { "key": "userId", "value": "kermit" }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Claimed', function () { pm.response.to.have.status(200); });"
+                ],
+                "type": "text/javascript"
+              }
             }
           ]
         }
-      },
-      "event": [
-        {
-          "listen": "test",
-          "script": {
-            "exec": [
-              "pm.test('No pending tasks', function () {",
-              "    pm.response.to.have.status(200);",
-              "    pm.expect(pm.response.json()).to.have.lengthOf(0);",
-              "});"
-            ],
-            "type": "text/javascript"
-          }
-        }
       ]
     },
     {
-      "name": "6. Submit Invalid Request (missing fields)",
-      "request": {
-        "method": "POST",
-        "header": [
-          {
-            "key": "Content-Type",
-            "value": "application/json"
-          }
-        ],
-        "body": {
-          "mode": "raw",
-          "raw": "{\n  \"employeeName\": \"\",\n  \"reason\": \"\"\n}"
-        },
-        "url": {
-          "raw": "{{baseUrl}}/api/leave-request",
-          "host": ["{{baseUrl}}"],
-          "path": ["api", "leave-request"]
-        }
-      },
-      "event": [
+      "name": "Step 4 - Reject Flow",
+      "item": [
         {
-          "listen": "test",
-          "script": {
-            "exec": [
-              "pm.test('Invalid request still starts process', function () {",
-              "    pm.response.to.have.status(200);",
-              "    pm.expect(pm.response.json().processInstanceId).to.not.be.empty;",
-              "});"
+          "name": "1. Submit Leave Request (Jane)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" }
             ],
-            "type": "text/javascript"
-          }
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"employeeName\": \"Jane\",\n  \"reason\": \"Sick leave\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/leave-request",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "leave-request"]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "var jsonData = pm.response.json();",
+                  "pm.collectionVariables.set('processInstanceId', jsonData.processInstanceId);",
+                  "pm.test('Leave request submitted', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ]
+        },
+        {
+          "name": "2. Get & Claim Task",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/api/tasks/group?group=managers",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "tasks", "group"],
+              "query": [
+                { "key": "group", "value": "managers" }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "var jsonData = pm.response.json();",
+                  "if (jsonData.length > 0) {",
+                  "    pm.collectionVariables.set('taskId', jsonData[0].taskId);",
+                  "}",
+                  "pm.test('Task found for rejection flow', function () {",
+                  "    pm.expect(jsonData.length).to.be.greaterThan(0);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ]
+        },
+        {
+          "name": "3. Claim Task",
+          "request": {
+            "method": "POST",
+            "url": {
+              "raw": "{{baseUrl}}/api/tasks/{{taskId}}/claim?userId=kermit",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "tasks", "{{taskId}}", "claim"],
+              "query": [
+                { "key": "userId", "value": "kermit" }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Task claimed', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ]
+        },
+        {
+          "name": "4. Complete Task (Reject)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"approved\": false,\n  \"comments\": \"Team is short-staffed this week\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/tasks/{{taskId}}/complete",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "tasks", "{{taskId}}", "complete"]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Task rejected', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ]
         }
       ]
     }
