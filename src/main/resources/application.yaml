@@ -10,8 +10,12 @@ spring:
 flowable:
   database-schema-update: true
 
-# Leave request process configuration
+# Timer configuration (bound to timerConfig Spring bean, accessible in BPMN via UEL)
 app:
-  leave-request:
-    reminder-duration: PT1M    # Non-interrupting reminder (ISO 8601 duration)
-    deadline-duration: PT3M    # Interrupting auto-reject deadline (ISO 8601 duration)
+  timers:
+    # Leave request timers (Steps 1-6)
+    reminder-duration: PT1M              # Non-interrupting reminder
+    deadline-duration: PT3M              # Interrupting auto-reject deadline
+    # Order shipping timers (Step 7)
+    shipping-reminder-duration: PT1M     # Non-interrupting shipping reminder
+    shipping-deadline-duration: PT3M     # Interrupting shipping deadline

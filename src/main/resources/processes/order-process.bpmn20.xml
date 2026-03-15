@@ -1,0 +1,134 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL"
+             xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+             xmlns:flowable="http://flowable.org/bpmn"
+             targetNamespace="http://flowable.org/example">
+
+    <process id="orderProcess" name="Order Lifecycle Process" isExecutable="true">
+
+        <startEvent id="startEvent" name="Start"/>
+
+        <sequenceFlow id="flow1" sourceRef="startEvent" targetRef="validateOrder"/>
+
+        <!-- Service Task: Validates order data (orderId, customerName, items, totalAmount) -->
+        <serviceTask id="validateOrder" name="Validate Order"
+                     flowable:class="org.example.flowable.delegate.ValidateOrderDelegate"/>
+
+        <sequenceFlow id="flow2" sourceRef="validateOrder" targetRef="parallelFork"/>
+
+        <!-- Step 7: PARALLEL GATEWAY — FORK.
+             Unlike exclusive gateway (exactly ONE path), ALL outgoing paths execute simultaneously.
+             Flowable creates child executions for each branch; they share the same process variable scope. -->
+        <parallelGateway id="parallelFork" name="Fork: Payment + Inventory"/>
+
+        <!-- Parallel Branch 1: Process Payment -->
+        <sequenceFlow id="flowToPayment" sourceRef="parallelFork" targetRef="processPayment"/>
+
+        <serviceTask id="processPayment" name="Process Payment"
+                     flowable:class="org.example.flowable.delegate.ProcessPaymentDelegate"/>
+
+        <sequenceFlow id="flowPaymentToJoin" sourceRef="processPayment" targetRef="parallelJoin"/>
+
+        <!-- Parallel Branch 2: Check Inventory -->
+        <sequenceFlow id="flowToInventory" sourceRef="parallelFork" targetRef="checkInventory"/>
+
+        <serviceTask id="checkInventory" name="Check Inventory"
+                     flowable:class="org.example.flowable.delegate.CheckInventoryDelegate"/>
+
+        <sequenceFlow id="flowInventoryToJoin" sourceRef="checkInventory" targetRef="parallelJoin"/>
+
+        <!-- Step 7: PARALLEL GATEWAY — JOIN.
+             Same element type as the fork. Flowable determines behavior by the flow count:
+             multiple incoming flows = JOIN (waits for ALL branches to complete before continuing). -->
+        <parallelGateway id="parallelJoin" name="Join: Payment + Inventory"/>
+
+        <sequenceFlow id="flowToDecision" sourceRef="parallelJoin" targetRef="orderDecision"/>
+
+        <!-- Exclusive Gateway: Routes based on payment + inventory results.
+             Payment failure is checked first (higher priority than backorder).
+             Default path handles: payment OK but stock unavailable → backorder. -->
+        <exclusiveGateway id="orderDecision" name="Order Decision" default="flowBackorder"/>
+
+        <!-- Path 1: Payment AND stock OK → proceed to shipping -->
+        <sequenceFlow id="flowToShipping" sourceRef="orderDecision" targetRef="prepareShipment">
+            <conditionExpression xsi:type="tFormalExpression">${paymentSuccess == true &amp;&amp; stockAvailable == true}</conditionExpression>
+        </sequenceFlow>
+
+        <!-- Path 2: Payment failed → cancel order -->
+        <sequenceFlow id="flowPaymentFailed" sourceRef="orderDecision" targetRef="handlePaymentFailure">
+            <conditionExpression xsi:type="tFormalExpression">${paymentSuccess == false}</conditionExpression>
+        </sequenceFlow>
+
+        <!-- Path 3: Default (payment OK, stock unavailable) → backorder -->
+        <sequenceFlow id="flowBackorder" sourceRef="orderDecision" targetRef="handleBackorder"/>
+
+        <!-- User Task: Warehouse team prepares the shipment.
+             candidateGroups="warehouse" — kermit and gonzo can see/claim this task. -->
+        <userTask id="prepareShipment" name="Prepare Shipment"
+                  flowable:candidateGroups="warehouse"/>
+
+        <!-- Non-interrupting boundary timer: shipping reminder.
+             cancelActivity="false" — task continues, parallel execution spawned. -->
+        <boundaryEvent id="shippingReminderTimer" name="Shipping Reminder Timer"
+                       attachedToRef="prepareShipment" cancelActivity="false">
+            <timerEventDefinition>
+                <timeDuration>${timerConfig.shippingReminderDuration}</timeDuration>
+            </timerEventDefinition>
+        </boundaryEvent>
+
+        <!-- Interrupting boundary timer: shipping deadline.
+             cancelActivity="true" — prepareShipment is cancelled, escalation begins. -->
+        <boundaryEvent id="shippingDeadlineTimer" name="Shipping Deadline Timer"
+                       attachedToRef="prepareShipment" cancelActivity="true">
+            <timerEventDefinition>
+                <timeDuration>${timerConfig.shippingDeadlineDuration}</timeDuration>
+            </timerEventDefinition>
+        </boundaryEvent>
+
+        <!-- Reminder flow (non-interrupting: runs in parallel, task continues) -->
+        <sequenceFlow id="flowReminderFired" sourceRef="shippingReminderTimer" targetRef="shippingReminder"/>
+
+        <serviceTask id="shippingReminder" name="Send Shipping Reminder"
+                     flowable:class="org.example.flowable.delegate.ShippingReminderDelegate"/>
+
+        <sequenceFlow id="flowReminderEnd" sourceRef="shippingReminder" targetRef="reminderEnd"/>
+
+        <endEvent id="reminderEnd" name="Reminder Sent"/>
+
+        <!-- Deadline flow (interrupting: cancels prepareShipment, escalates) -->
+        <sequenceFlow id="flowDeadlineFired" sourceRef="shippingDeadlineTimer" targetRef="escalateShipment"/>
+
+        <serviceTask id="escalateShipment" name="Escalate Shipment"
+                     flowable:class="org.example.flowable.delegate.EscalateShipmentDelegate"/>
+
+        <sequenceFlow id="flowEscalateEnd" sourceRef="escalateShipment" targetRef="endEscalated"/>
+
+        <!-- Normal completion of prepareShipment → ship the order -->
+        <sequenceFlow id="flowToShipOrder" sourceRef="prepareShipment" targetRef="shipOrder"/>
+
+        <serviceTask id="shipOrder" name="Ship Order"
+                     flowable:class="org.example.flowable.delegate.ShipOrderDelegate"/>
+
+        <sequenceFlow id="flowShipEnd" sourceRef="shipOrder" targetRef="endCompleted"/>
+
+        <!-- Payment failure handler -->
+        <serviceTask id="handlePaymentFailure" name="Handle Payment Failure"
+                     flowable:class="org.example.flowable.delegate.HandlePaymentFailureDelegate"/>
+
+        <sequenceFlow id="flowCancelEnd" sourceRef="handlePaymentFailure" targetRef="endCancelled"/>
+
+        <!-- Backorder handler -->
+        <serviceTask id="handleBackorder" name="Handle Backorder"
+                     flowable:class="org.example.flowable.delegate.HandleBackorderDelegate"/>
+
+        <sequenceFlow id="flowBackorderEnd" sourceRef="handleBackorder" targetRef="endBackordered"/>
+
+        <!-- Four distinct end states — HistoryService will record which one was reached -->
+        <endEvent id="endCompleted" name="Order Completed"/>
+        <endEvent id="endCancelled" name="Order Cancelled"/>
+        <endEvent id="endBackordered" name="Order Backordered"/>
+        <endEvent id="endEscalated" name="Order Escalated"/>
+
+    </process>
+
+</definitions>

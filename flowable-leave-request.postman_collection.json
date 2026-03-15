@@ -1420,6 +1420,376 @@
           ]
         }
       ]
+    },
+    {
+      "name": "Step 7 - Happy Path (COMPLETED)",
+      "item": [
+        {
+          "name": "1. Start Order",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"orderId\": \"ORD-001\",\n  \"customerName\": \"Alice\",\n  \"items\": \"Widget A, Widget B\",\n  \"totalAmount\": 99.99\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/orders",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "orders"]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "var jsonData = pm.response.json();",
+                  "pm.collectionVariables.set(\"processInstanceId\", jsonData.processInstanceId);",
+                  "pm.test(\"Order started\", function() {",
+                  "    pm.response.to.have.status(200);",
+                  "    pm.expect(jsonData.processInstanceId).to.not.be.undefined;",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ]
+        },
+        {
+          "name": "2. Get Order Status",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/api/orders/{{processInstanceId}}/status",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "orders", "{{processInstanceId}}", "status"]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "var jsonData = pm.response.json();",
+                  "pm.test(\"Parallel tasks completed\", function() {",
+                  "    pm.expect(jsonData.paymentSuccess).to.eql(true);",
+                  "    pm.expect(jsonData.stockAvailable).to.eql(true);",
+                  "    pm.expect(jsonData.running).to.eql(true);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ]
+        },
+        {
+          "name": "3. Get Warehouse Tasks",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/api/tasks/group?group=warehouse",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "tasks", "group"],
+              "query": [
+                { "key": "group", "value": "warehouse" }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "var jsonData = pm.response.json();",
+                  "pm.collectionVariables.set(\"taskId\", jsonData[0].taskId);",
+                  "pm.test(\"Prepare Shipment task exists\", function() {",
+                  "    pm.expect(jsonData.length).to.be.above(0);",
+                  "    pm.expect(jsonData[0].taskName).to.eql(\"Prepare Shipment\");",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ]
+        },
+        {
+          "name": "4. Claim Task (gonzo)",
+          "request": {
+            "method": "POST",
+            "url": {
+              "raw": "{{baseUrl}}/api/tasks/{{taskId}}/claim?userId=gonzo",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "tasks", "{{taskId}}", "claim"],
+              "query": [
+                { "key": "userId", "value": "gonzo" }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test(\"Task claimed\", function() {",
+                  "    pm.response.to.have.status(200);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ]
+        },
+        {
+          "name": "5. Complete Prepare Shipment",
+          "request": {
+            "method": "POST",
+            "url": {
+              "raw": "{{baseUrl}}/api/tasks/{{taskId}}/complete",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "tasks", "{{taskId}}", "complete"]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test(\"Task completed\", function() {",
+                  "    pm.response.to.have.status(200);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ]
+        },
+        {
+          "name": "6. Get Order History",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/api/orders/{{processInstanceId}}/history",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "orders", "{{processInstanceId}}", "history"]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "var jsonData = pm.response.json();",
+                  "var activityIds = jsonData.activities.map(a => a.activityId);",
+                  "pm.test(\"Happy path activities\", function() {",
+                  "    pm.expect(activityIds).to.include(\"parallelFork\");",
+                  "    pm.expect(activityIds).to.include(\"processPayment\");",
+                  "    pm.expect(activityIds).to.include(\"checkInventory\");",
+                  "    pm.expect(activityIds).to.include(\"parallelJoin\");",
+                  "    pm.expect(activityIds).to.include(\"prepareShipment\");",
+                  "    pm.expect(activityIds).to.include(\"shipOrder\");",
+                  "    pm.expect(activityIds).to.include(\"endCompleted\");",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Step 7 - Payment Failure (CANCELLED)",
+      "item": [
+        {
+          "name": "1. Start Order (Payment Failure)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"orderId\": \"ORD-002\",\n  \"customerName\": \"Bob\",\n  \"items\": \"Widget C\",\n  \"totalAmount\": 150.00,\n  \"simulatePaymentFailure\": true\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/orders",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "orders"]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "var jsonData = pm.response.json();",
+                  "pm.collectionVariables.set(\"processInstanceId\", jsonData.processInstanceId);",
+                  "pm.test(\"Order started\", function() {",
+                  "    pm.response.to.have.status(200);",
+                  "    pm.expect(jsonData.processInstanceId).to.not.be.undefined;",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ]
+        },
+        {
+          "name": "2. Get Order Status",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/api/orders/{{processInstanceId}}/status",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "orders", "{{processInstanceId}}", "status"]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "var jsonData = pm.response.json();",
+                  "pm.test(\"Order cancelled\", function() {",
+                  "    pm.expect(jsonData.orderStatus).to.eql(\"CANCELLED\");",
+                  "    pm.expect(jsonData.paymentSuccess).to.eql(false);",
+                  "    pm.expect(jsonData.running).to.eql(false);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ]
+        },
+        {
+          "name": "3. Get Order History",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/api/orders/{{processInstanceId}}/history",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "orders", "{{processInstanceId}}", "history"]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "var jsonData = pm.response.json();",
+                  "var activityIds = jsonData.activities.map(a => a.activityId);",
+                  "pm.test(\"Payment failure path\", function() {",
+                  "    pm.expect(activityIds).to.include(\"processPayment\");",
+                  "    pm.expect(activityIds).to.include(\"checkInventory\");",
+                  "    pm.expect(activityIds).to.include(\"handlePaymentFailure\");",
+                  "    pm.expect(activityIds).to.include(\"endCancelled\");",
+                  "    pm.expect(activityIds).to.not.include(\"prepareShipment\");",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Step 7 - Out of Stock (BACKORDERED)",
+      "item": [
+        {
+          "name": "1. Start Order (Out of Stock)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"orderId\": \"ORD-003\",\n  \"customerName\": \"Carol\",\n  \"items\": \"Rare Widget X\",\n  \"totalAmount\": 200.00,\n  \"simulateOutOfStock\": true\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/orders",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "orders"]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "var jsonData = pm.response.json();",
+                  "pm.collectionVariables.set(\"processInstanceId\", jsonData.processInstanceId);",
+                  "pm.test(\"Order started\", function() {",
+                  "    pm.response.to.have.status(200);",
+                  "    pm.expect(jsonData.processInstanceId).to.not.be.undefined;",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ]
+        },
+        {
+          "name": "2. Get Order Status",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/api/orders/{{processInstanceId}}/status",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "orders", "{{processInstanceId}}", "status"]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "var jsonData = pm.response.json();",
+                  "pm.test(\"Order backordered\", function() {",
+                  "    pm.expect(jsonData.orderStatus).to.eql(\"BACKORDERED\");",
+                  "    pm.expect(jsonData.paymentSuccess).to.eql(true);",
+                  "    pm.expect(jsonData.stockAvailable).to.eql(false);",
+                  "    pm.expect(jsonData.running).to.eql(false);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ]
+        },
+        {
+          "name": "3. Get Order History",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/api/orders/{{processInstanceId}}/history",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "orders", "{{processInstanceId}}", "history"]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "var jsonData = pm.response.json();",
+                  "var activityIds = jsonData.activities.map(a => a.activityId);",
+                  "pm.test(\"Backorder path\", function() {",
+                  "    pm.expect(activityIds).to.include(\"handleBackorder\");",
+                  "    pm.expect(activityIds).to.include(\"endBackordered\");",
+                  "    pm.expect(activityIds).to.not.include(\"prepareShipment\");",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ]
+        }
+      ]
     }
   ]
 }

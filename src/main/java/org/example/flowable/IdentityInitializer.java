@@ -27,6 +27,16 @@ public class IdentityInitializer implements CommandLineRunner {
         // Only seed if no users exist yet (idempotent)
         if (idmIdentityService.createUserQuery().userId("kermit").count() > 0) {
             log.info("Identity data already exists, skipping initialization");
+
+            // Step 7: Ensure warehouse group exists (handles upgrade from Steps 1-6 DB)
+            if (idmIdentityService.createGroupQuery().groupId("warehouse").count() == 0) {
+                log.info("=== Adding Step 7 Identity Data (warehouse group) ===");
+                createGroup("warehouse", "Warehouse");
+                addMembership("kermit", "warehouse");
+                addMembership("gonzo", "warehouse");
+                log.info("=== Step 7 Identity Data Added ===");
+            }
+
             return;
         }
 
@@ -35,6 +45,7 @@ public class IdentityInitializer implements CommandLineRunner {
         // Create groups
         createGroup("managers", "Managers");
         createGroup("employees", "Employees");
+        createGroup("warehouse", "Warehouse");
 
         // Create users
         createUser("kermit", "Kermit", "The Frog", "kermit@example.com");
@@ -44,15 +55,18 @@ public class IdentityInitializer implements CommandLineRunner {
         // Assign users to groups
         // kermit & fozzie are managers — they can see and claim manager tasks
         // gonzo is only an employee — he cannot see manager tasks
+        // kermit & gonzo are warehouse workers — they can prepare shipments
         addMembership("kermit", "managers");
         addMembership("kermit", "employees");
+        addMembership("kermit", "warehouse");
         addMembership("fozzie", "managers");
         addMembership("fozzie", "employees");
         addMembership("gonzo", "employees");
+        addMembership("gonzo", "warehouse");
 
         log.info("=== Identity Data Initialized ===");
-        log.info("Users: kermit (manager), fozzie (manager), gonzo (employee)");
-        log.info("Groups: managers [kermit, fozzie], employees [kermit, fozzie, gonzo]");
+        log.info("Users: kermit (manager, warehouse), fozzie (manager), gonzo (employee, warehouse)");
+        log.info("Groups: managers [kermit, fozzie], employees [kermit, fozzie, gonzo], warehouse [kermit, gonzo]");
     }
 
     private void createGroup(String groupId, String groupName) {
