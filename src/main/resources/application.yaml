@@ -1,0 +1,11 @@
+spring:
+  application:
+    name: flowable
+  datasource:
+    url: jdbc:postgresql://localhost:5432/flowable
+    username: flowable
+    password: flowable
+    driver-class-name: org.postgresql.Driver
+
+flowable:
+  database-schema-update: true

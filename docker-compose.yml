@@ -1,0 +1,15 @@
+services:
+  postgres:
+    image: postgres:17
+    container_name: flowable-postgres
+    environment:
+      POSTGRES_DB: flowable
+      POSTGRES_USER: flowable
+      POSTGRES_PASSWORD: flowable
+    ports:
+      - "5432:5432"
+    volumes:
+      - flowable-pgdata:/var/lib/postgresql/data
+
+volumes:
+  flowable-pgdata:

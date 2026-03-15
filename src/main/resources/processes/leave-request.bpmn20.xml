@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL"
+             xmlns:flowable="http://flowable.org/bpmn"
+             targetNamespace="http://flowable.org/example">
+
+    <process id="leaveRequest" name="Leave Request Process" isExecutable="true">
+
+        <startEvent id="startEvent" name="Start"/>
+
+        <sequenceFlow id="flow1" sourceRef="startEvent" targetRef="validateRequest"/>
+
+        <!-- Service Task: Validates the leave request automatically -->
+        <serviceTask id="validateRequest" name="Validate Leave Request"
+                     flowable:class="org.example.flowable.delegate.ValidateLeaveRequestDelegate"/>
+
+        <sequenceFlow id="flow2" sourceRef="validateRequest" targetRef="approveTask"/>
+
+        <userTask id="approveTask" name="Approve Leave Request"
+                  flowable:assignee="manager"/>
+
+        <sequenceFlow id="flow3" sourceRef="approveTask" targetRef="sendNotification"/>
+
+        <!-- Service Task: Sends notification after approval (simulated) -->
+        <serviceTask id="sendNotification" name="Send Notification"
+                     flowable:class="org.example.flowable.delegate.SendNotificationDelegate"/>
+
+        <sequenceFlow id="flow4" sourceRef="sendNotification" targetRef="endEvent"/>
+
+        <endEvent id="endEvent" name="End"/>
+
+    </process>
+
+</definitions>
